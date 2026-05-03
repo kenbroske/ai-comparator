@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>AI Comparator</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #0f172a;
+            color: #e2e8f0;
+            display: flex;
+            justify-content: center;
+            padding: 40px;
+        }
+
+        .container {
+            background: #1e293b;
+            padding: 25px;
+            border-radius: 12px;
+            width: 600px;
+            box-shadow: 0 0 20px rgba(0,0,0,0.4);
+        }
+
+        h2 {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        input {
+            margin: 10px 0;
+        }
+
+        button {
+            width: 100%;
+            padding: 10px;
+            background: #3b82f6;
+            border: none;
+            border-radius: 8px;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #2563eb;
+        }
+     button {
+       transition: 0.2s;
+    }
+
+     button:hover {
+       transform: scale(1.02);
+       background: #2563eb;
+    }
+
+        .status {
+            margin-top: 10px;
+            font-size: 14px;
+        }
+
+        .results {
+            margin-top: 20px;
+            background: #020617;
+            padding: 15px;
+            border-radius: 8px;
+            white-space: pre-wrap;
+        }
+
+        .removed {
+            color: #f87171;
+        }
+
+        .added {
+            color: #4ade80;
+        }
+
+        .summary {
+            margin-top: 10px;
+            font-weight: bold;
+        }
+
+        .loader {
+    margin: 10px auto;
+    border: 4px solid #1e293b;
+    border-top: 4px solid #3b82f6;
+    border-radius: 50%;
+    width: 25px;
+    height: 25px;
+    animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+.drop-zone {
+    border: 2px dashed #3b82f6;
+    padding: 20px;
+    text-align: center;
+    margin: 10px 0;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+.drop-zone.dragover {
+    background: #1e40af;
+    color: white;
+}
+
+.diff-box div {
+    animation: slideIn 0.3s ease;
+}
+
+@keyframes slideIn {
+    from { opacity: 0; transform: translateX(-5px); }
+    to { opacity: 1; transform: translateX(0); }
+}
+
+.fade-in {
+    animation: fadeIn 0.5s ease-in-out;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+        .diff-container {
+    display: flex;
+    gap: 10px;
+    margin-top: 15px;
+}
+
+.diff-box {
+    flex: 1;
+    background: #020617;
+    padding: 10px;
+    border-radius: 8px;
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+.badge {
+    display: inline-block;
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-weight: bold;
+    margin-top: 10px;
+}
+
+.badge.high {
+    background: #14532d;
+    color: #4ade80;
+}
+
+.badge.medium {
+    background: #78350f;
+    color: #facc15;
+}
+
+.badge.low {
+    background: #7f1d1d;
+    color: #f87171;
+}
+
+.diff-box h3 {
+    text-align: center;
+    font-size: 16px;
+}
+
+.results {
+    margin-top: 15px;
+}
+
+#removed div {
+    color: #f87171;
+    margin-bottom: 5px;
+}
+
+#added div {
+    color: #4ade80;
+    margin-bottom: 5px;
+}
+
+.summary {
+    margin-top: 10px;
+    padding: 8px;
+    background: #020617;
+    border-radius: 6px;
+}
+
+.drop-zone:hover {
+    box-shadow: 0 0 10px #3b82f6;
+}
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h2>📄 AI Document Comparator</h2>
+
+   <div class="drop-zone" id="drop1">Drop File 1 here</div>
+   <div class="drop-zone" id="drop2">Drop File 2 here</div>
+
+    <button id="compareBtn" onclick="compare()">Compare</button>
+
+    <div id="loader" class="loader" style="display:none;"></div>
+
+    <div id="status" class="status"></div>
+
+    <div class="results">
+
+    <div id="summary"></div>
+
+    <div class="diff-container">
+        <div class="diff-box">
+            <h3>❌ Removed</h3>
+            <div id="removed"></div>
+        </div>
+
+        <div class="diff-box">
+            <h3>✅ Added</h3>
+            <div id="added"></div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+// Highlight words
+function highlightDiff(oldText, newText) {
+    let oldWords = oldText.split(" ");
+    let newWords = newText.split(" ");
+
+    let result = "";
+
+    newWords.forEach(word => {
+        if (!oldWords.includes(word)) {
+            result += `<span style="background:#14532d;color:#4ade80;padding:2px;border-radius:4px;"> ${word} </span>`;
+        } else {
+            result += " " + word;
+        }
+    });
+
+    return result;
+}
+
+// Drag & drop
+let file1 = null;
+let file2 = null;
+
+function setupDrop(zoneId, fileSetter) {
+    let zone = document.getElementById(zoneId);
+
+    zone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        zone.classList.add("dragover");
+    });
+
+    zone.addEventListener("dragleave", () => {
+        zone.classList.remove("dragover");
+    });
+
+    zone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        zone.classList.remove("dragover");
+
+        let file = e.dataTransfer.files[0];
+        if (file) {
+            fileSetter(file);
+            zone.innerText = file.name;
+        }
+    });
+}
+
+setupDrop("drop1", (f) => file1 = f);
+setupDrop("drop2", (f) => file2 = f);
+
+// MAIN FUNCTION
+async function compare() {
+
+    let loader = document.getElementById("loader");
+    let button = document.getElementById("compareBtn");
+    let status = document.getElementById("status");
+
+    // UI START
+    if (loader) loader.style.display = "block";
+    if (button) button.disabled = true;
+
+    if (status) {
+        status.innerText = "⏳ Processing...";
+        status.style.color = "#facc15";
+    }
+
+    let f1 = file1;
+    let f2 = file2;
+
+    if (!f1 || !f2) {
+        alert("Select both files");
+        if (loader) loader.style.display = "none";
+        if (button) button.disabled = false;
+        return;
+    }
+
+    let formData = new FormData();
+    formData.append("file1", f1);
+    formData.append("file2", f2);
+
+    try {
+        let res = await fetch("http://127.0.0.1:8002/compare", {
+            method: "POST",
+            body: formData
+        });
+
+        let data = await res.json();
+
+        // STATUS DONE
+        if (status) {
+            status.innerText = "✅ Done";
+            status.style.color = "#4ade80";
+        }
+
+        // SIMILARITY BADGE
+        let score = data.ai_score;
+        let badgeText = "";
+        let badgeClass = "";
+
+        if (score > 0.75) {
+            badgeText = "High Similarity";
+            badgeClass = "high";
+        } else if (score > 0.4) {
+            badgeText = "Medium Similarity";
+            badgeClass = "medium";
+        } else {
+            badgeText = "Low Similarity";
+            badgeClass = "low";
+        }
+
+        // SUMMARY
+        let summaryDiv = document.getElementById("summary");
+        summaryDiv.innerHTML = `
+<b>Exact Match:</b> ${data.exact_match}<br>
+<b>TF-IDF:</b> ${(data.tfidf_score * 100).toFixed(2)}%<br>
+<b>AI:</b> ${(data.ai_score * 100).toFixed(2)}%<br>
+
+<div class="badge ${badgeClass}">${badgeText}</div>
+
+<div class="ai-box">
+    <div class="ai-title">🧠 AI Insight</div>
+    <div>${data.interpretation}</div>
+</div>
+`;
+
+        // DIFF
+        let removedDiv = document.getElementById("removed");
+        let addedDiv = document.getElementById("added");
+
+        removedDiv.innerHTML = "";
+        addedDiv.innerHTML = "";
+
+        data.differences.forEach(d => {
+            let el;
+
+            if (d.type === "added") {
+                el = `<div>${highlightDiff("", d.text)}</div>`;
+                addedDiv.innerHTML += el;
+            } else {
+                el = `<div style="color:#f87171;">${d.text}</div>`;
+                removedDiv.innerHTML += el;
+            }
+        });
+
+    } catch (error) {
+        console.error(error);
+
+        if (status) {
+            status.innerText = "❌ Error";
+            status.style.color = "#f87171";
+        }
+
+        alert("Something went wrong");
+
+    } finally {
+        // ALWAYS RESET UI
+        if (loader) loader.style.display = "none";
+        if (button) button.disabled = false;
+    }
+}
+</script>
+
+</body>
+</html>
